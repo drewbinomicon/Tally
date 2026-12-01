@@ -1,0 +1,6 @@
+{
+  "name": "Tally — Lightweight FLTK Spreadsheet Workbench",
+  "description": "A lightweight Gnumeric replacement built around the FLTK C++ toolkit, with live multi-format spreadsheet editing (.gnumeric, .xlsx, .ods, .csv) and a downloadable C++17/FLTK source project.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

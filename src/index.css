@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: #f8f9fa;
+    color: #181c20;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle desktop-grade scrollbars for grid & code panels */
+.tally-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.tally-scroll::-webkit-scrollbar-track {
+  background: #f1f3f5;
+}
+
+.tally-scroll::-webkit-scrollbar-thumb {
+  background: #c8cfd8;
+  border: 2px solid #f1f3f5;
+  border-radius: 2px;
+}
+
+.tally-scroll::-webkit-scrollbar-thumb:hover {
+  background: #9aa4b2;
+}
