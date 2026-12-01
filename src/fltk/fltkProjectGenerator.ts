@@ -23,7 +23,7 @@ export interface GeneratedSourceFile {
 
 export const DEFAULT_FLTK_CONFIG: FltkBuildConfig = {
   appName: 'tally',
-  authorName: 'Andrew',
+  authorName: 'Andrew D. Harris',
   fltkVersion: '1.4',
   fltkScheme: 'gtk+',
   enableGnumeric: true,
@@ -200,7 +200,7 @@ clean:
 `,
   });
 
-  const author = cfg.authorName.trim() || 'Andrew';
+  const author = cfg.authorName.trim() || 'Andrew D. Harris';
   const fltkAptPkg = cfg.fltkVersion === '1.4' ? 'libfltk1.4-dev' : 'libfltk1.3-dev';
 
   files.push({
@@ -317,7 +317,9 @@ If \`g++\` runs low on memory on a Pi Zero running a desktop session, close the 
 
 ## License & Credits
 
-Created by **${author}** and **Gemini**, following the design spirit of **Folio**.
+Created by **${author}** with the help of **Gemini**, following the design spirit of **Folio**.
+
+Copyright (C) 2026 ${author} with the help of Gemini.
 
 Tally is free software licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. See the \`LICENSE\` file or https://www.gnu.org/licenses/gpl-3.0.en.html for full terms.
 `,
@@ -327,11 +329,11 @@ Tally is free software licensed under the **GNU General Public License v3.0 or l
     path: 'LICENSE',
     group: 'Build',
     language: 'markdown',
-    summary: 'GPL-3.0-or-later license notice crediting the author and Gemini.',
+    summary: 'GPL-3.0-or-later license notice crediting Andrew D. Harris with the help of Gemini.',
     content: `SPDX-License-Identifier: GPL-3.0-or-later
 
 Tally — Lightweight FLTK Spreadsheet
-Copyright (C) 2026 ${author} and Gemini
+Copyright (C) 2026 ${author} with the help of Gemini
 
 This project is released under the GNU General Public License, version 3
 or (at your option) any later version (GPL-3.0-or-later).
@@ -2460,13 +2462,13 @@ bool load_xls_biff(const std::string& path, Workbook& out, std::string& err) {
   const cppHeader =
     `// SPDX-License-Identifier: GPL-3.0-or-later\n` +
     `// Tally — Lightweight FLTK Spreadsheet (Pi Zero / Desktop)\n` +
-    `// Copyright (C) 2026 ${author} and Gemini\n` +
+    `// Copyright (C) 2026 ${author} with the help of Gemini\n` +
     `// Licensed under the GNU General Public License v3.0 or later.\n\n`;
 
   const hashHeader =
     `# SPDX-License-Identifier: GPL-3.0-or-later\n` +
     `# Tally — Lightweight FLTK Spreadsheet (Pi Zero / Desktop)\n` +
-    `# Copyright (C) 2026 ${author} and Gemini\n` +
+    `# Copyright (C) 2026 ${author} with the help of Gemini\n` +
     `# Licensed under the GNU General Public License v3.0 or later.\n\n`;
 
   return files.map((file) => {

@@ -79,11 +79,11 @@ export const FltkSourceView: React.FC<FltkSourceViewProps> = ({
                 onChange={(e) =>
                   onConfigChange({ ...config, authorName: e.target.value })
                 }
-                placeholder="Andrew"
+                placeholder="Andrew D. Harris"
                 className="mt-1 w-full rounded border border-[#CFD6DE] bg-white px-2.5 py-1.5 text-xs text-[#181C20] focus:border-[#1D4ED8] focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-[#667280]">
-                Credited with Gemini under GPL-3.0-or-later
+                With the help of Gemini under GPL-3.0-or-later
               </p>
             </div>
 

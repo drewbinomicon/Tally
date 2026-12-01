@@ -57,7 +57,7 @@ cmake --build build -j1   # Pi Zero (use -j2 on Pi Zero 2 W)
 
 ## License & Credits
 
-Copyright (C) 2026 Andrew and Gemini.
+Copyright (C) 2026 Andrew D. Harris with the help of Gemini.
 
 Licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**.
 Official license text: https://www.gnu.org/licenses/gpl-3.0.en.html

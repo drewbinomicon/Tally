@@ -57,7 +57,7 @@ export const ArchitectureView: React.FC<ArchitectureViewProps> = ({
               <span className="font-medium text-[#181C20]">Raspberry Pi Zero</span> and{' '}
               <span className="font-medium text-[#181C20]">Pi Zero 2 W</span>. Released under{' '}
               <span className="font-mono text-xs text-[#181C20]">GPL-3.0-or-later</span> by{' '}
-              {config.authorName.trim() || 'Andrew'} and Gemini.
+              {config.authorName.trim() || 'Andrew D. Harris'} with the help of Gemini.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
