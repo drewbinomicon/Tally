@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Tally Win32 Custom Native Installer Resources
+ * Copyright (C) 2026 Andrew D. Harris with the help of Gemini
+ * Licensed under the GNU General Public License v3.0 or later.
+ */
+#include <windows.h>
+#include "setup_res.h"
+
+/* Embed compiled Tally executable and documentation directly into Setup.exe */
+IDR_PAYLOAD_EXE     RCDATA "build/tally.exe"
+IDR_PAYLOAD_LICENSE RCDATA "LICENSE"
+IDR_PAYLOAD_README  RCDATA "README.md"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,2,0,0
+ PRODUCTVERSION 0,2,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x4L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Andrew D. Harris with the help of Gemini"
+            VALUE "FileDescription", "Tally Win32 Spreadsheet Installer (GPL-3.0-or-later)"
+            VALUE "FileVersion", "0.2.0.0"
+            VALUE "InternalName", "Tally-Win32-Setup"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Andrew D. Harris with the help of Gemini (GPL-3.0-or-later)"
+            VALUE "OriginalFilename", "Tally-Win32-Setup.exe"
+            VALUE "ProductName", "Tally Win32 Spreadsheet"
+            VALUE "ProductVersion", "0.2.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

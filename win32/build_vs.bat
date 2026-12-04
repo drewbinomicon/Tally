@@ -213,17 +213,17 @@ if /I "%MODE%"=="csv" (
 REM ---------------------------------------------------------------------------
 REM 3. Compile Win32 resources (menus, accelerators, version info)
 REM ---------------------------------------------------------------------------
-echo [1/2] Compiling tally.rc...
+echo [1/4] Compiling tally.rc...
 rc.exe /nologo /fo build\tally.res tally.rc
 if errorlevel 1 (
-    echo [ERROR] rc.exe failed.
+    echo [ERROR] rc.exe failed on tally.rc.
     exit /b 1
 )
 
 REM ---------------------------------------------------------------------------
 REM 4. Compile & statically link pure C99 Win32 executable (/MT = standalone)
 REM ---------------------------------------------------------------------------
-echo [2/2] Compiling Tally Win32 with cl.exe (%ARCH%, %MODE%)...
+echo [2/4] Compiling Tally Win32 with cl.exe (%ARCH%, %MODE%)...
 cl.exe /nologo /O1 /MT /W3 /D_CRT_SECURE_NO_WARNINGS /DWIN32_LEAN_AND_MEAN ^
     /I. /Isrc !EXTRA_DEF! !EXTRA_INC! ^
     /Fobuild\ /Febuild\tally.exe ^
@@ -232,14 +232,41 @@ cl.exe /nologo /O1 /MT /W3 /D_CRT_SECURE_NO_WARNINGS /DWIN32_LEAN_AND_MEAN ^
     build\tally.res user32.lib gdi32.lib comdlg32.lib shell32.lib advapi32.lib !EXTRA_LIB!
 
 if errorlevel 1 (
-    echo [ERROR] cl.exe build failed.
+    echo [ERROR] cl.exe build failed for tally.exe.
+    exit /b 1
+)
+
+REM ---------------------------------------------------------------------------
+REM 5. Build custom native C99 Win32 installer (build\Tally-Win32-Setup.exe)
+REM    Embeds build\tally.exe + LICENSE + README.md with mandatory GPL-3.0
+REM    acceptance and Windows Add/Remove Programs uninstaller (zero NSIS needed)
+REM ---------------------------------------------------------------------------
+echo [3/4] Packing payload into installer\setup.rc...
+rc.exe /nologo /I. /Iinstaller /fo build\setup.res installer\setup.rc
+if errorlevel 1 (
+    echo [ERROR] rc.exe failed on installer\setup.rc.
+    exit /b 1
+)
+
+echo [4/4] Compiling custom native installer build\Tally-Win32-Setup.exe...
+cl.exe /nologo /O1 /MT /W3 /D_CRT_SECURE_NO_WARNINGS ^
+    /I. /Iinstaller ^
+    /Fobuild\ /Febuild\Tally-Win32-Setup.exe ^
+    installer\setup.c ^
+    /link /SUBSYSTEM:WINDOWS /OPT:REF /OPT:ICF ^
+    /MANIFESTUAC:"level='requireAdministrator' uiAccess='false'" ^
+    build\setup.res user32.lib gdi32.lib shell32.lib advapi32.lib ole32.lib uuid.lib
+
+if errorlevel 1 (
+    echo [ERROR] cl.exe build failed for Tally-Win32-Setup.exe.
     exit /b 1
 )
 
 echo.
-echo [OK] Built build\tally.exe successfully!
-for %%F in (build\tally.exe) do echo      Size: %%~zF bytes
-echo      Run:  build\tally.exe
+echo [OK] Build succeeded!
+for %%F in (build\tally.exe) do echo      App:       build\tally.exe ^(%%~zF bytes^)
+for %%F in (build\Tally-Win32-Setup.exe) do echo      Installer: build\Tally-Win32-Setup.exe ^(%%~zF bytes^)
+echo      Run setup: build\Tally-Win32-Setup.exe
 exit /b 0
 
 :fetch_failed

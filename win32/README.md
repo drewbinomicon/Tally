@@ -31,14 +31,16 @@ How it stays ~39–56 MB at 500,000 cells without sacrificing features:
 ### Native Windows Build with PowerShell + Visual Studio Community
 Download **`install-tally-win32.ps1`** from Tally (Win32 Preview or Native Source tab) and run in **Windows PowerShell**:
 ```powershell
-# Extract all source files + build_vs.bat, auto-fetch prerequisites, and compile build\tally.exe:
+# Extract all source files + build_vs.bat, auto-fetch prerequisites, and build BOTH:
+#   build\tally.exe               (standalone spreadsheet)
+#   build\Tally-Win32-Setup.exe   (custom native C99 installer w/ mandatory GPL-3.0 & Add/Remove Programs uninstall)
 powershell -ExecutionPolicy Bypass -File .\install-tally-win32.ps1 -Build
 ```
-Or inside the `tally-win32` folder, double-click or run **`build_vs.bat`** (no vcpkg or CMake required—automatically downloads and builds `miniz`, `zlib`, `libexpat`, and `stb_image.h` using Visual Studio's `cl.exe`):
+Or inside the `tally-win32` folder, double-click or run **`build_vs.bat`** (no NSIS, vcpkg, or CMake required—automatically downloads and builds `miniz`, `zlib`, `libexpat`, and `stb_image.h` using Visual Studio's `cl.exe`, then compiles `installer\setup.c` into `build\Tally-Win32-Setup.exe`):
 ```bat
-build_vs.bat          :: Auto-fetches prerequisites & builds full 6-format + PNG/JPG/GIF/BMP tally.exe (x86)
-build_vs.bat x64      :: Same as above, 64-bit Windows executable
-build_vs.bat csv      :: Offline zero-dependency build (~80 KB, CSV/TSV + native BMP images)
+build_vs.bat          :: Builds full 6-format tally.exe + custom Tally-Win32-Setup.exe (x86)
+build_vs.bat x64      :: Same as above, 64-bit Windows executables
+build_vs.bat csv      :: Offline zero-dependency build (~80 KB app + custom setup.exe)
 ```
 
 ### Cross-Compile from Debian 13 (Trixie) / Ubuntu (Windows 95–11 PE 4.00)

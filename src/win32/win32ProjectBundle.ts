@@ -6,6 +6,9 @@ import win32Makefile from '../../win32/Makefile?raw';
 import win32BuildVsBat from '../../win32/build_vs.bat?raw';
 import win32ResourceH from '../../win32/resource.h?raw';
 import win32TallyRc from '../../win32/tally.rc?raw';
+import win32SetupC from '../../win32/installer/setup.c?raw';
+import win32SetupRc from '../../win32/installer/setup.rc?raw';
+import win32SetupResH from '../../win32/installer/setup_res.h?raw';
 import win32InstallerNsi from '../../win32/installer/tally_setup.nsi?raw';
 import win32MainC from '../../win32/src/main.c?raw';
 import win32WorkbookH from '../../win32/src/workbook.h?raw';
@@ -47,9 +50,27 @@ const RAW_WIN32_FILES: Win32SourceFile[] = [
     content: win32Makefile,
   },
   {
+    path: 'installer/setup.c',
+    group: 'Build & Installer',
+    summary: 'Custom pure-C99 Win32 Setup & Uninstaller wizard (mandatory GPL-3.0 acceptance, Add/Remove Programs, shortcuts)',
+    content: win32SetupC,
+  },
+  {
+    path: 'installer/setup.rc',
+    group: 'Build & Installer',
+    summary: 'Win32 RCDATA resource script embedding build/tally.exe, LICENSE, and README.md into Tally-Win32-Setup.exe',
+    content: win32SetupRc,
+  },
+  {
+    path: 'installer/setup_res.h',
+    group: 'Build & Installer',
+    summary: 'Control and RCDATA payload IDs for the custom native Win32 installer',
+    content: win32SetupResH,
+  },
+  {
     path: 'installer/tally_setup.nsi',
     group: 'Build & Installer',
-    summary: 'Classic Win95–11 compatible NSIS installer with GPL-3.0 license page, shortcuts, and file associations',
+    summary: 'Optional NSIS script (alternative to custom native setup.c) with GPL-3.0 license page & file associations',
     content: win32InstallerNsi,
   },
   {

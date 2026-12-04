@@ -61,6 +61,7 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
   const [showAbout, setShowAbout] = useState(false);
   const [showInstaller, setShowInstaller] = useState(false);
   const [installerStep, setInstallerStep] = useState<InstallerStep>('license');
+  const [licenseAccepted, setLicenseAccepted] = useState(false);
   const [assocGnumeric, setAssocGnumeric] = useState(true);
   const [assocOffice, setAssocOffice] = useState(true);
   const [assocCsv, setAssocCsv] = useState(true);
@@ -438,11 +439,12 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
             type="button"
             onClick={() => {
               setInstallerStep('license');
+              setLicenseAccepted(false);
               setShowInstaller(true);
             }}
             className="rounded border border-[#CFD6DE] bg-white px-3 py-1.5 text-xs font-medium text-[#181C20] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F1F3F5] cursor-pointer"
           >
-            Preview NSIS Installer
+            Preview Setup.exe
           </button>
           <button
             type="button"
@@ -1192,7 +1194,7 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                       : 'h-[28px] border-b border-[#D8DDE3] bg-white text-[#181C20]'
                   }`}
                 >
-                  <span className="text-[11px] font-bold">Tally 0.1.0 Setup (tally-win32-setup.exe)</span>
+                  <span className="text-[11px] font-bold">Tally Win32 Spreadsheet 0.2.0 Setup (Tally-Win32-Setup.exe)</span>
                   <button
                     type="button"
                     onClick={() => setShowInstaller(false)}
@@ -1204,36 +1206,46 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                   </button>
                 </div>
 
-                {/* NSIS Header */}
+                {/* Custom C99 Setup Header */}
                 <div className="border-b border-[#808080] bg-white px-4 py-3 text-[#111111]">
-                  <p className="text-xs font-bold">
-                    {installerStep === 'license' && 'License Agreement'}
-                    {installerStep === 'components' && 'Choose Components & File Associations'}
+                  <p className="text-xs font-bold text-[#103080]">
+                    {installerStep === 'license' && 'GNU General Public License v3.0 Agreement'}
+                    {installerStep === 'components' && 'Choose Install Location & Components'}
                     {installerStep === 'done' && 'Installation Complete'}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#495462]">
-                    {installerStep === 'license' && 'Please review the GPL-3.0-or-later license before installing Tally Win32.'}
-                    {installerStep === 'components' && 'Select which spreadsheet formats Tally should open on Windows 95–11.'}
-                    {installerStep === 'done' && 'Tally Win32 has been installed to C:\\Program Files\\Tally.'}
+                    {installerStep === 'license' && 'You must read and accept the GPL-3.0-or-later license to install Tally Win32.'}
+                    {installerStep === 'components' && 'Select where to install Tally Win32 and which Windows integrations to enable.'}
+                    {installerStep === 'done' && 'Tally Win32 Spreadsheet is ready to use and registered in Add/Remove Programs.'}
                   </p>
                 </div>
 
-                {/* NSIS Body */}
+                {/* Custom C99 Setup Body */}
                 <div className={`p-4 text-[11px] text-[#111111] ${surfaceBg}`}>
                   {installerStep === 'license' && (
-                    <div
-                      className={`h-[146px] overflow-y-auto bg-white p-2.5 font-mono text-[10.5px] leading-4 ${
-                        isWin95 ? WIN95_SUNKEN : 'border border-[#ADADAD]'
-                      }`}
-                    >
-                      <p>Tally Win32 — Ultra-Lightweight Spreadsheet (Windows 95 - 11)</p>
-                      <p>Copyright (C) 2026 {cleanAuthor} with the help of Gemini.</p>
-                      <p className="mt-2">
-                        This program is free software under the GNU General Public License v3.0 or later (SPDX: GPL-3.0-or-later).
-                      </p>
-                      <p className="mt-2">
-                        Official license text: https://www.gnu.org/licenses/gpl-3.0.en.html
-                      </p>
+                    <div className="space-y-2.5">
+                      <div
+                        className={`h-[136px] overflow-y-auto bg-white p-2.5 font-mono text-[10.5px] leading-4 ${
+                          isWin95 ? WIN95_SUNKEN : 'border border-[#ADADAD]'
+                        }`}
+                      >
+                        <p>Tally Win32 — Ultra-Lightweight Spreadsheet (Windows 95 - 11)</p>
+                        <p>Copyright (C) 2026 {cleanAuthor} with the help of Gemini.</p>
+                        <p className="mt-2">
+                          This program is free software under the GNU General Public License v3.0 or later (SPDX: GPL-3.0-or-later).
+                        </p>
+                        <p className="mt-2">
+                          Official license text: https://www.gnu.org/licenses/gpl-3.0.en.html
+                        </p>
+                      </div>
+                      <label className="flex items-center gap-2 font-bold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={licenseAccepted}
+                          onChange={(e) => setLicenseAccepted(e.target.checked)}
+                        />
+                        <span>I accept the terms of the GNU General Public License v3.0 or later (Required)</span>
+                      </label>
                     </div>
                   )}
 
@@ -1246,7 +1258,7 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                       >
                         <label className="flex items-center gap-2 font-medium">
                           <input type="checkbox" checked readOnly />
-                          <span>Tally Win32 Core (tally.exe, LICENSE, README.md) — required</span>
+                          <span>Tally Win32 Core (tally.exe, LICENSE, README.md, uninstall.exe) — required</span>
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -1254,7 +1266,7 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                             checked={assocGnumeric}
                             onChange={(e) => setAssocGnumeric(e.target.checked)}
                           />
-                          <span>Associate .gnumeric &amp; .xml workbooks</span>
+                          <span>Create Start Menu shortcuts (Tally + Uninstall)</span>
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -1262,7 +1274,7 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                             checked={assocOffice}
                             onChange={(e) => setAssocOffice(e.target.checked)}
                           />
-                          <span>Associate .xlsx &amp; .ods workbooks</span>
+                          <span>Create Desktop shortcut</span>
                         </label>
                         <label className="flex items-center gap-2 cursor-pointer">
                           <input
@@ -1270,11 +1282,11 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                             checked={assocCsv}
                             onChange={(e) => setAssocCsv(e.target.checked)}
                           />
-                          <span>Associate .csv &amp; .tsv delimited sheets</span>
+                          <span>Register file associations (.gnumeric, .xlsx, .ods, .csv, .tsv)</span>
                         </label>
                       </div>
                       <p className="text-[10.5px] text-[#495462] font-mono">
-                        Destination: C:\Program Files\Tally &nbsp;·&nbsp; Space required: ~420 KB
+                        Destination: C:\Program Files\Tally &nbsp;·&nbsp; Registers Windows Add/Remove Programs
                       </p>
                     </div>
                   )}
@@ -1285,19 +1297,19 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                         isWin95 ? WIN95_SUNKEN : 'border border-[#ADADAD]'
                       }`}
                     >
-                      <p>Output folder: C:\Program Files\Tally</p>
-                      <p>Extract: tally.exe (PE Subsystem 4.00)</p>
-                      <p>Extract: LICENSE (GPL-3.0-or-later)</p>
-                      <p>Extract: README.md</p>
-                      <p>Create shortcut: Start Menu\Programs\Tally\Tally Spreadsheet.lnk</p>
-                      <p>Create uninstaller: C:\Program Files\Tally\Uninstall.exe</p>
-                      <p className="mt-1 font-bold text-[#1848B8]">Completed successfully.</p>
+                      <p>[OK] Installed tally.exe (embedded RCDATA payload)</p>
+                      <p>[OK] Installed LICENSE (GPL-3.0-or-later) &amp; README.md</p>
+                      <p>[OK] Created C:\Program Files\Tally\uninstall.exe</p>
+                      <p>[OK] Registered in Windows Add/Remove Programs (HKLM\...\Uninstall\TallyWin32)</p>
+                      <p>[OK] Created Start Menu &amp; Desktop shortcuts</p>
+                      <p>[OK] Registered .gnumeric, .xlsx, .ods, .csv, .tsv associations</p>
+                      <p className="mt-1 font-bold text-[#1848B8]">Ready — uninstall anytime via Windows Add/Remove Programs.</p>
                     </div>
                   )}
 
-                  {/* NSIS Footer Buttons */}
+                  {/* Footer Buttons */}
                   <div className="mt-4 flex items-center justify-between border-t border-[#808080] pt-3">
-                    <span className="text-[10px] text-[#555555]">NSIS Classic (Win95–Win11)</span>
+                    <span className="text-[10px] text-[#555555]">Pure C99 Win32 Setup (No NSIS)</span>
                     <div className="flex items-center gap-2">
                       {installerStep === 'components' && (
                         <button
@@ -1311,10 +1323,13 @@ export const Win32PreviewView: React.FC<Win32PreviewViewProps> = ({
                       {installerStep === 'license' && (
                         <button
                           type="button"
+                          disabled={!licenseAccepted}
                           onClick={() => setInstallerStep('components')}
-                          className={`h-[23px] px-3 text-[11px] font-bold cursor-pointer ${btnClass}`}
+                          className={`h-[23px] px-3 text-[11px] font-bold ${btnClass} ${
+                            licenseAccepted ? 'cursor-pointer' : 'opacity-45 cursor-not-allowed'
+                          }`}
                         >
-                          I Agree &gt;
+                          Next &gt;
                         </button>
                       )}
                       {installerStep === 'components' && (

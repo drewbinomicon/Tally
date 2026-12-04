@@ -47,12 +47,12 @@ endif
 
 OBJS := $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRCS)) $(BUILD_DIR)/tally_res.o
 
-.PHONY: all clean installer
+.PHONY: all clean installer nsis-installer
 
 all: $(TARGET)
 
 $(BUILD_DIR):
-	mkdir -p $(BUILD_DIR)/src $(BUILD_DIR)/third_party
+	mkdir -p $(BUILD_DIR)/src $(BUILD_DIR)/third_party $(BUILD_DIR)/installer
 
 $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -63,7 +63,18 @@ $(BUILD_DIR)/tally_res.o: tally.rc resource.h | $(BUILD_DIR)
 $(TARGET): $(OBJS)
 	$(CC) $(OBJS) -o $@ $(LDFLAGS) $(LIBS)
 
-installer: $(TARGET)
+$(BUILD_DIR)/setup_res.o: installer/setup.rc installer/setup_res.h $(TARGET) LICENSE README.md | $(BUILD_DIR)
+	$(WINDRES) -I. -Iinstaller installer/setup.rc -o $@
+
+$(INSTALLER): installer/setup.c $(BUILD_DIR)/setup_res.o
+	$(CC) -std=c99 -Os -Wall -Wextra -fno-ident -ffunction-sections -fdata-sections \
+	      -DWINVER=0x0400 -D_WIN32_WINNT=0x0400 -I. -Iinstaller \
+	      installer/setup.c $(BUILD_DIR)/setup_res.o -o $@ \
+	      $(LDFLAGS) -luser32 -lgdi32 -lshell32 -ladvapi32 -lole32 -luuid
+
+installer: $(INSTALLER)
+
+nsis-installer: $(TARGET)
 	$(MAKENSIS) installer/tally_setup.nsi
 
 clean:
