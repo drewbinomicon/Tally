@@ -1,6 +1,7 @@
 import { gunzipSync, gzipSync, strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   CellData,
+  CellImage,
   SheetData,
   SpreadsheetFormat,
   WorkbookData,
@@ -12,6 +13,65 @@ import {
   parseCoordKey,
 } from './types';
 import { recalculateWorkbook } from './formulaEngine';
+
+function extToMime(ext: string): string {
+  const e = ext.toLowerCase();
+  if (e === 'jpg' || e === 'jpeg') return 'image/jpeg';
+  if (e === 'bmp') return 'image/bmp';
+  if (e === 'gif') return 'image/gif';
+  if (e === 'webp') return 'image/webp';
+  return 'image/png';
+}
+
+function dataUrlToBase64(dataUrl: string): string {
+  const idx = dataUrl.indexOf(',');
+  return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
+}
+
+function dataUrlToBytes(dataUrl: string): Uint8Array {
+  const b64 = dataUrlToBase64(dataUrl);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+function bytesToDataUrl(bytes: Uint8Array, mime: string): string {
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return `data:${mime};base64,${btoa(bin)}`;
+}
+
+export async function readImageFileAsCellImage(file: File): Promise<CellImage> {
+  const extFromName = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const ext =
+    extFromName === 'jpeg'
+      ? 'jpg'
+      : ['png', 'jpg', 'bmp', 'gif', 'webp'].includes(extFromName)
+      ? extFromName
+      : file.type.includes('jpeg')
+      ? 'jpg'
+      : file.type.includes('bmp')
+      ? 'bmp'
+      : file.type.includes('gif')
+      ? 'gif'
+      : file.type.includes('webp')
+      ? 'webp'
+      : 'png';
+  const mime = file.type && file.type.startsWith('image/') ? file.type : extToMime(ext);
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+
+  return { dataUrl, mime, ext, name: file.name };
+}
 
 function escapeXml(str: string): string {
   return str
@@ -93,6 +153,19 @@ export function serializeGnumericXml(workbook: WorkbookData): string {
         )
         .join('\n');
 
+      const imageObjects = Object.entries(sheet.cells)
+        .filter(([, cell]) => Boolean(cell.image))
+        .map(([key, cell]) => {
+          const { row, col } = parseCoordKey(key);
+          const a1 = coordToA1(row, col);
+          const img = cell.image!;
+          const b64 = dataUrlToBase64(img.dataUrl);
+          return `        <gnm:SheetObjectImage ObjectBound="${a1}:${a1}" ObjectOffset="0 0 1 1">
+          <Content image-type="${escapeXml(img.ext)}" size-bytes="${Math.floor((b64.length * 3) / 4)}">${b64}</Content>
+        </gnm:SheetObjectImage>`;
+        })
+        .join('\n');
+
       return `    <gnm:Sheet DisplayFormulas="0" HideZero="0" HideGrid="0" HideColHeader="0" HideRowHeader="0">
       <gnm:Name>${escapeXml(sheet.name)}</gnm:Name>
       <gnm:MaxCol>${Math.max(maxCol, 15)}</gnm:MaxCol>
@@ -100,7 +173,9 @@ export function serializeGnumericXml(workbook: WorkbookData): string {
       <gnm:Cols DefaultSizePts="64">${colInfos ? `\n${colInfos}\n      ` : ''}</gnm:Cols>
       <gnm:Rows DefaultSizePts="14.25" />
       <gnm:Styles>${styleRegions ? `\n${styleRegions}\n      ` : ''}</gnm:Styles>
-      <gnm:Cells>${cellEntries ? `\n${cellEntries}\n      ` : ''}</gnm:Cells>
+      <gnm:Cells>${cellEntries ? `\n${cellEntries}\n      ` : ''}</gnm:Cells>${
+        imageObjects ? `\n      <gnm:Objects>\n${imageObjects}\n      </gnm:Objects>` : ''
+      }
     </gnm:Sheet>`;
     })
     .join('\n');
@@ -234,6 +309,34 @@ export function parseGnumericBytes(bytes: Uint8Array, fileName: string): Workboo
       if (col + 4 > maxCol) maxCol = col + 4;
     }
 
+    // Read embedded cell images (<gnm:SheetObjectImage>)
+    const imgNodes = Array.from(sheetEl.getElementsByTagName('*')).filter(
+      (el) => el.localName === 'SheetObjectImage'
+    );
+    for (const imgEl of imgNodes) {
+      const bound = imgEl.getAttribute('ObjectBound') || '';
+      const firstRef = bound.split(':')[0]?.trim() || '';
+      const coord = parseA1(firstRef);
+      const contentEl = Array.from(imgEl.children).find((c) => c.localName === 'Content');
+      const b64 = contentEl?.textContent?.replace(/\s+/g, '') || '';
+      if (!coord || !b64) continue;
+      const ext = (contentEl?.getAttribute('image-type') || 'png').toLowerCase();
+      const mime = extToMime(ext);
+      const key = coordKey(coord.row, coord.col);
+      const existing = cells[key] ?? { raw: '', value: null, style: cellStyles[key] };
+      cells[key] = {
+        ...existing,
+        image: {
+          dataUrl: `data:${mime};base64,${b64}`,
+          mime,
+          ext,
+          name: `image_${firstRef}.${ext}`,
+        },
+      };
+      if (coord.row + 10 > maxRow) maxRow = coord.row + 10;
+      if (coord.col + 4 > maxCol) maxCol = coord.col + 4;
+    }
+
     return {
       id: `sheet-${idx + 1}`,
       name,
@@ -263,7 +366,8 @@ export function parseGnumericBytes(bytes: Uint8Array, fileName: string): Workboo
 export function serializeXlsxSheetXml(
   sheet: SheetData,
   sharedStrings: string[],
-  stringMap: Map<string, number>
+  stringMap: Map<string, number>,
+  hasDrawing = false
 ): string {
   const byRow = new Map<number, Array<{ col: number; cell: CellData }>>();
   for (const [key, cell] of Object.entries(sheet.cells)) {
@@ -313,10 +417,14 @@ export function serializeXlsxSheetXml(
     .join('\n');
 
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"${
+    hasDrawing
+      ? ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
+      : ''
+  }>
   <sheetData>
 ${rowsXml}
-  </sheetData>
+  </sheetData>${hasDrawing ? '\n  <drawing r:id="rIdDrw"/>' : ''}
 </worksheet>
 `;
 }
@@ -332,7 +440,12 @@ export function exportXlsxBytes(workbook: WorkbookData): Uint8Array {
 
   workbook.sheets.forEach((sheet, idx) => {
     const n = idx + 1;
-    const sheetXml = serializeXlsxSheetXml(sheet, sharedStrings, stringMap);
+    const imageEntries = Object.entries(sheet.cells)
+      .filter(([, cell]) => Boolean(cell.image))
+      .map(([key, cell]) => ({ ...parseCoordKey(key), image: cell.image! }));
+    const hasDrawing = imageEntries.length > 0;
+
+    const sheetXml = serializeXlsxSheetXml(sheet, sharedStrings, stringMap, hasDrawing);
     files[`xl/worksheets/sheet${n}.xml`] = strToU8(sheetXml);
     sheetOverrides.push(
       `  <Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`
@@ -343,6 +456,36 @@ export function exportXlsxBytes(workbook: WorkbookData): Uint8Array {
     wbRelsXml.push(
       `  <Relationship Id="rId${n}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${n}.xml"/>`
     );
+
+    if (hasDrawing) {
+      sheetOverrides.push(
+        `  <Override PartName="/xl/drawings/drawing${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`
+      );
+      const drwRels: string[] = [];
+      const drwAnchors: string[] = [];
+      imageEntries.forEach((entry, imgIdx) => {
+        const m = imgIdx + 1;
+        const ext = entry.image.ext || 'png';
+        const mediaPath = `xl/media/s${n}_img${m}.${ext}`;
+        files[mediaPath] = dataUrlToBytes(entry.image.dataUrl);
+        drwRels.push(
+          `  <Relationship Id="rId${m}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/s${n}_img${m}.${ext}"/>`
+        );
+        drwAnchors.push(
+          `  <xdr:twoCellAnchor><xdr:from><xdr:col>${entry.col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${entry.row}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${entry.col + 1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${entry.row + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="${m}" name="${escapeXml(entry.image.name)}"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId${m}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>`
+        );
+      });
+
+      files[`xl/drawings/drawing${n}.xml`] = strToU8(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">\n${drwAnchors.join('\n')}\n</xdr:wsDr>`
+      );
+      files[`xl/drawings/_rels/drawing${n}.xml.rels`] = strToU8(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n${drwRels.join('\n')}\n</Relationships>`
+      );
+      files[`xl/worksheets/_rels/sheet${n}.xml.rels`] = strToU8(
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">\n  <Relationship Id="rIdDrw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${n}.xml"/>\n</Relationships>`
+      );
+    }
   });
 
   const ssRelId = workbook.sheets.length + 1;
@@ -354,6 +497,12 @@ export function exportXlsxBytes(workbook: WorkbookData): Uint8Array {
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
+  <Default Extension="png" ContentType="image/png"/>
+  <Default Extension="jpg" ContentType="image/jpeg"/>
+  <Default Extension="jpeg" ContentType="image/jpeg"/>
+  <Default Extension="bmp" ContentType="image/bmp"/>
+  <Default Extension="gif" ContentType="image/gif"/>
+  <Default Extension="webp" ContentType="image/webp"/>
   <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
   <Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>
 ${sheetOverrides.join('\n')}
@@ -511,23 +660,28 @@ export function parseXlsxBytes(bytes: Uint8Array, fileName: string): WorkbookDat
 
 export function serializeOdsContentXml(workbook: WorkbookData): string {
   const tablesXml = workbook.sheets
-    .map((sheet) => {
+    .map((sheet, sheetIdx) => {
       const { maxRow, maxCol } = getBounds(sheet);
       const rows: string[] = [];
       for (let r = 0; r <= maxRow; r++) {
         const cols: string[] = [];
         for (let c = 0; c <= maxCol; c++) {
           const cell = sheet.cells[coordKey(r, c)];
-          if (!cell || (!cell.raw && cell.value === null)) {
+          if (!cell || (!cell.raw && cell.value === null && !cell.image)) {
             cols.push('          <table:table-cell/>');
             continue;
           }
+          const imgFrame = cell.image
+            ? `<draw:frame svg:width="2.2cm" svg:height="1.2cm"><draw:image xlink:href="Pictures/s${sheetIdx + 1}_${r}_${c}.${escapeXml(
+                cell.image.ext
+              )}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
+            : '';
           const formulaAttr = cell.raw.startsWith('=')
             ? ` table:formula="of:${escapeXml(cell.raw)}"`
             : '';
           if (typeof cell.value === 'number' && Number.isFinite(cell.value)) {
             cols.push(
-              `          <table:table-cell office:value-type="float" office:value="${cell.value}"${formulaAttr}><text:p>${escapeXml(
+              `          <table:table-cell office:value-type="float" office:value="${cell.value}"${formulaAttr}>${imgFrame}<text:p>${escapeXml(
                 formatCellValue(cell)
               )}</text:p></table:table-cell>`
             );
@@ -535,14 +689,16 @@ export function serializeOdsContentXml(workbook: WorkbookData): string {
             cols.push(
               `          <table:table-cell office:value-type="boolean" office:boolean-value="${
                 cell.value ? 'true' : 'false'
-              }"${formulaAttr}><text:p>${cell.value ? 'TRUE' : 'FALSE'}</text:p></table:table-cell>`
+              }"${formulaAttr}>${imgFrame}<text:p>${cell.value ? 'TRUE' : 'FALSE'}</text:p></table:table-cell>`
             );
-          } else {
+          } else if (cell.raw || cell.value !== null) {
             cols.push(
-              `          <table:table-cell office:value-type="string"${formulaAttr}><text:p>${escapeXml(
+              `          <table:table-cell office:value-type="string"${formulaAttr}>${imgFrame}<text:p>${escapeXml(
                 formatCellValue(cell)
               )}</text:p></table:table-cell>`
             );
+          } else {
+            cols.push(`          <table:table-cell>${imgFrame}</table:table-cell>`);
           }
         }
         rows.push(`        <table:table-row>\n${cols.join('\n')}\n        </table:table-row>`);
@@ -557,6 +713,9 @@ export function serializeOdsContentXml(workbook: WorkbookData): string {
   xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
   xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
   xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+  xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+  xmlns:xlink="http://www.w3.org/1999/xlink"
+  xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
   xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
   office:version="1.2">
   <office:body>
@@ -570,18 +729,36 @@ ${tablesXml}
 
 export function exportOdsBytes(workbook: WorkbookData): Uint8Array {
   const mime = strToU8('application/vnd.oasis.opendocument.spreadsheet');
+  const content = strToU8(serializeOdsContentXml(workbook));
+
+  const zipEntries: Record<string, [Uint8Array, { level: 0 | 6 }]> = {
+    mimetype: [mime, { level: 0 }],
+    'content.xml': [content, { level: 6 }],
+  };
+  const extraManifest: string[] = [];
+
+  workbook.sheets.forEach((sheet, sheetIdx) => {
+    for (const [key, cell] of Object.entries(sheet.cells)) {
+      if (!cell.image) continue;
+      const { row, col } = parseCoordKey(key);
+      const path = `Pictures/s${sheetIdx + 1}_${row}_${col}.${cell.image.ext}`;
+      zipEntries[path] = [dataUrlToBytes(cell.image.dataUrl), { level: 0 }];
+      extraManifest.push(
+        `  <manifest:file-entry manifest:full-path="${escapeXml(path)}" manifest:media-type="${escapeXml(cell.image.mime)}"/>`
+      );
+    }
+  });
+
   const manifest = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
 <manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">
   <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet"/>
-  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>${
+    extraManifest.length > 0 ? `\n${extraManifest.join('\n')}` : ''
+  }
 </manifest:manifest>`);
-  const content = strToU8(serializeOdsContentXml(workbook));
+  zipEntries['META-INF/manifest.xml'] = [manifest, { level: 6 }];
 
-  return zipSync({
-    mimetype: [mime, { level: 0 }],
-    'META-INF/manifest.xml': [manifest, { level: 6 }],
-    'content.xml': [content, { level: 6 }],
-  });
+  return zipSync(zipEntries);
 }
 
 function normalizeOdsFormula(rawFormula: string): string {
@@ -622,7 +799,7 @@ export function parseOdsBytes(bytes: Uint8Array, fileName: string): WorkbookData
       );
 
       let colIdx = 0;
-      const rowEntries: Array<{ col: number; raw: string }> = [];
+      const rowEntries: Array<{ col: number; raw: string; image?: CellImage }> = [];
 
       for (const cellEl of cellNodes) {
         const colRepeat = parseInt(cellEl.getAttribute('table:number-columns-repeated') || '1', 10);
@@ -632,6 +809,29 @@ export function parseOdsBytes(bytes: Uint8Array, fileName: string): WorkbookData
         const boolVal = cellEl.getAttribute('office:boolean-value');
         const pNodes = Array.from(cellEl.children).filter((c) => c.localName === 'p');
         const text = pNodes.map((p) => p.textContent || '').join('\n');
+
+        let cellImage: CellImage | undefined;
+        const drawImg = Array.from(cellEl.getElementsByTagName('*')).find(
+          (el) => el.localName === 'image'
+        );
+        if (drawImg) {
+          const href =
+            drawImg.getAttribute('xlink:href') ||
+            drawImg.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ||
+            '';
+          const cleanHref = href.replace(/^\.\//, '');
+          const imgBytes = archive[cleanHref];
+          if (imgBytes) {
+            const ext = cleanHref.split('.').pop()?.toLowerCase() || 'png';
+            const mime = extToMime(ext);
+            cellImage = {
+              dataUrl: bytesToDataUrl(imgBytes, mime),
+              mime,
+              ext,
+              name: cleanHref.split('/').pop() || `image.${ext}`,
+            };
+          }
+        }
 
         let raw = '';
         if (formula) {
@@ -644,10 +844,10 @@ export function parseOdsBytes(bytes: Uint8Array, fileName: string): WorkbookData
           raw = text;
         }
 
-        if (raw !== '') {
+        if (raw !== '' || cellImage) {
           const safeRepeat = Math.min(colRepeat, 50);
           for (let k = 0; k < safeRepeat; k++) {
-            rowEntries.push({ col: colIdx + k, raw });
+            rowEntries.push({ col: colIdx + k, raw, image: k === 0 ? cellImage : undefined });
             if (colIdx + k + 4 > maxCol) maxCol = colIdx + k + 4;
           }
         }
@@ -657,7 +857,11 @@ export function parseOdsBytes(bytes: Uint8Array, fileName: string): WorkbookData
       if (rowEntries.length > 0) {
         for (let rr = 0; rr < rowRepeat; rr++) {
           for (const entry of rowEntries) {
-            cells[coordKey(rowIdx + rr, entry.col)] = { raw: entry.raw, value: null };
+            cells[coordKey(rowIdx + rr, entry.col)] = {
+              raw: entry.raw,
+              value: null,
+              ...(rr === 0 && entry.image ? { image: entry.image } : {}),
+            };
           }
         }
       }
@@ -880,6 +1084,32 @@ export function exportWorkbookAsDownload(workbook: WorkbookData, format: Spreads
   const a = document.createElement('a');
   a.href = url;
   a.download = `${baseName}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function exportAllCompatibleFormatsZip(workbook: WorkbookData): void {
+  const baseName = workbook.name.replace(/\.(gnumeric|xlsx|ods|csv|tsv|xml)$/i, '') || 'workbook';
+  const activeSheet =
+    workbook.sheets.find((s) => s.id === workbook.activeSheetId) ?? workbook.sheets[0];
+
+  const bundle: Record<string, Uint8Array> = {
+    [`${baseName}.gnumeric`]: exportGnumericBytes(workbook, true),
+    [`${baseName}.xml`]: exportGnumericBytes(workbook, false),
+    [`${baseName}.xlsx`]: exportXlsxBytes(workbook),
+    [`${baseName}.ods`]: exportOdsBytes(workbook),
+    [`${baseName}.csv`]: strToU8(serializeDelimited(activeSheet, ',')),
+    [`${baseName}.tsv`]: strToU8(serializeDelimited(activeSheet, '\t')),
+  };
+
+  const zipped = zipSync(bundle, { level: 6 });
+  const blob = new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${baseName}-all-formats.zip`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -1,0 +1,111 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * Tally Win32 — Ultra-Lightweight Spreadsheet (Windows 95 - Windows 11)
+ * Copyright (C) 2026 Andrew D. Harris with the help of Gemini
+ * Licensed under the GNU General Public License v3.0 or later.
+ */
+#include <windows.h>
+#include "resource.h"
+
+IDR_MAINMENU MENU
+BEGIN
+    POPUP "&File"
+    BEGIN
+        MENUITEM "&New\tCtrl+N",                       IDM_FILE_NEW
+        MENUITEM "&Open...\tCtrl+O",                   IDM_FILE_OPEN
+        MENUITEM "&Save\tCtrl+S",                      IDM_FILE_SAVE
+        MENUITEM "Save &As...",                        IDM_FILE_SAVEAS
+        MENUITEM SEPARATOR
+        POPUP "&Export Format"
+        BEGIN
+            MENUITEM "Gnumeric (&.gnumeric)...",       IDM_EXPORT_GNUMERIC
+            MENUITEM "Excel OOXML (&.xlsx)...",        IDM_EXPORT_XLSX
+            MENUITEM "OpenDocument (&.ods)...",        IDM_EXPORT_ODS
+            MENUITEM "CSV Comma-Delimited (&.csv)...", IDM_EXPORT_CSV
+            MENUITEM "TSV Tab-Delimited (&.tsv)...",   IDM_EXPORT_TSV
+            MENUITEM "Gnumeric Plain XML (&.xml)...",  IDM_EXPORT_XML
+        END
+        MENUITEM SEPARATOR
+        MENUITEM "E&xit\tAlt+F4",                      IDM_FILE_EXIT
+    END
+    POPUP "&Edit"
+    BEGIN
+        MENUITEM "&Clear Cell\tDel",                   IDM_EDIT_CLEAR
+        MENUITEM "&Recalculate All\tF9",               IDM_EDIT_RECALC
+        MENUITEM SEPARATOR
+        MENUITEM "Insert &Image in Cell...",           IDM_EDIT_INSERT_IMAGE
+        MENUITEM "Remove Cell Image",                  IDM_EDIT_REMOVE_IMAGE
+        MENUITEM SEPARATOR
+        MENUITEM "Add/Clear Cell &Note...",            IDM_EDIT_COMMENT
+    END
+    POPUP "&Format"
+    BEGIN
+        MENUITEM "&Bold\tCtrl+B",                      IDM_FMT_BOLD
+        MENUITEM "&Italic\tCtrl+I",                    IDM_FMT_ITALIC
+        MENUITEM "Toggle Cell &Borders",               IDM_FMT_BORDERS
+        MENUITEM "Highlight Fill (&Yellow)",           IDM_FMT_FILL_YELLOW
+        MENUITEM "Clear Fill",                         IDM_FMT_FILL_CLEAR
+        MENUITEM SEPARATOR
+        MENUITEM "&General",                           IDM_FMT_GENERAL
+        MENUITEM "&Number (0.00)",                     IDM_FMT_NUMBER
+        MENUITEM "&Currency ($0.00)",                  IDM_FMT_CURRENCY
+        MENUITEM "&Percent (0.0%)",                    IDM_FMT_PERCENT
+        MENUITEM "In&teger (0)",                       IDM_FMT_INTEGER
+        MENUITEM "&Date (yyyy-mm-dd)",                 IDM_FMT_DATE
+        MENUITEM SEPARATOR
+        MENUITEM "&Merge Active + Right Cell",         IDM_FMT_MERGE_ROW
+        MENUITEM "&Unmerge Cell",                      IDM_FMT_UNMERGE
+        MENUITEM "Cond. Format: &Negative Values Red", IDM_FMT_COND_NEG
+    END
+    POPUP "&Sheets"
+    BEGIN
+        MENUITEM "&Add Sheet",                         IDM_SHEET_ADD
+        MENUITEM "&Previous Sheet\tCtrl+PgUp",         IDM_SHEET_PREV
+        MENUITEM "&Next Sheet\tCtrl+PgDn",             IDM_SHEET_NEXT
+    END
+    POPUP "&Help"
+    BEGIN
+        MENUITEM "&About Tally...",                    IDM_HELP_ABOUT
+    END
+END
+
+IDR_ACCEL ACCELERATORS
+BEGIN
+    "N",        IDM_FILE_NEW,        VIRTKEY, CONTROL
+    "O",        IDM_FILE_OPEN,       VIRTKEY, CONTROL
+    "S",        IDM_FILE_SAVE,       VIRTKEY, CONTROL
+    "E",        IDC_BTN_EXPORT,      VIRTKEY, CONTROL
+    "B",        IDM_FMT_BOLD,        VIRTKEY, CONTROL
+    "I",        IDM_FMT_ITALIC,      VIRTKEY, CONTROL
+    VK_F9,      IDM_EDIT_RECALC,     VIRTKEY
+    VK_PRIOR,   IDM_SHEET_PREV,      VIRTKEY, CONTROL
+    VK_NEXT,    IDM_SHEET_NEXT,      VIRTKEY, CONTROL
+END
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,2,0,0
+ PRODUCTVERSION 0,2,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS__WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904E4"
+        BEGIN
+            VALUE "CompanyName",      "Andrew D. Harris with the help of Gemini\0"
+            VALUE "FileDescription",  "Tally Ultra-Lightweight Win32 Spreadsheet (Win95-11)\0"
+            VALUE "FileVersion",      "0.2.0\0"
+            VALUE "InternalName",     "tally\0"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 Andrew D. Harris with the help of Gemini (GPL-3.0-or-later)\0"
+            VALUE "OriginalFilename", "tally.exe\0"
+            VALUE "ProductName",      "Tally Win32\0"
+            VALUE "ProductVersion",   "0.2.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1252
+    END
+END

@@ -9,6 +9,7 @@ import {
   Download,
   FilePlus2,
   FolderOpen,
+  ImagePlus,
   Italic,
   Plus,
   Redo2,
@@ -16,6 +17,7 @@ import {
   Trash2,
   Undo2,
   Upload,
+  X,
 } from 'lucide-react';
 import {
   CellCoord,
@@ -34,9 +36,11 @@ import {
 } from '../engine/types';
 import { recalculateWorkbook } from '../engine/formulaEngine';
 import {
+  exportAllCompatibleFormatsZip,
   exportWorkbookAsDownload,
   formatSelectionLabel,
   importSpreadsheetFile,
+  readImageFileAsCellImage,
 } from '../engine/formatIo';
 import { createBlankWorkbook, createBudgetSampleWorkbook } from '../engine/sampleWorkbook';
 import { FormatInspectorModal } from './FormatInspectorModal';
@@ -75,6 +79,7 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
   const activeSheet = useMemo<SheetData>(
@@ -147,13 +152,14 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
         const key = coordKey(row, col);
         const existing = sheet.cells[key];
         const nextCells = { ...sheet.cells };
-        if (raw === '' && !existing?.style) {
+        if (raw === '' && !existing?.style && !existing?.image) {
           delete nextCells[key];
         } else {
           nextCells[key] = {
             raw,
             value: null,
             style: existing?.style,
+            image: existing?.image,
           };
         }
         return { ...sheet, cells: nextCells };
@@ -161,6 +167,56 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
     },
     [updateActiveSheet]
   );
+
+  const handleInsertImageFile = useCallback(
+    async (file: File) => {
+      try {
+        const img = await readImageFileAsCellImage(file);
+        const targetRow = activeCoord.row;
+        const targetCol = activeCoord.col;
+        updateActiveSheet((sheet) => {
+          const key = coordKey(targetRow, targetCol);
+          const existing = sheet.cells[key] ?? { raw: '', value: null };
+          return {
+            ...sheet,
+            cells: {
+              ...sheet.cells,
+              [key]: { ...existing, image: img },
+            },
+          };
+        });
+        setNotice({
+          kind: 'info',
+          text: `Inserted ${file.name} in ${coordToA1(targetRow, targetCol)}`,
+        });
+      } catch (err) {
+        setNotice({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Unable to insert image.',
+        });
+      }
+    },
+    [activeCoord.row, activeCoord.col, updateActiveSheet]
+  );
+
+  const handleRemoveActiveImage = useCallback(() => {
+    const key = coordKey(activeCoord.row, activeCoord.col);
+    updateActiveSheet((sheet) => {
+      const existing = sheet.cells[key];
+      if (!existing?.image) return sheet;
+      const nextCells = { ...sheet.cells };
+      if (!existing.raw && !existing.style) {
+        delete nextCells[key];
+      } else {
+        nextCells[key] = { ...existing, image: undefined };
+      }
+      return { ...sheet, cells: nextCells };
+    });
+    setNotice({
+      kind: 'info',
+      text: `Removed image from ${coordToA1(activeCoord.row, activeCoord.col)}`,
+    });
+  }, [activeCoord.row, activeCoord.col, updateActiveSheet]);
 
   const startInlineEdit = useCallback(
     (row: number, col: number, initialOverride?: string) => {
@@ -226,7 +282,13 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
           const key = coordKey(r, c);
           if (nextCells[key]) {
             if (nextCells[key].style) {
-              nextCells[key] = { ...nextCells[key], raw: '', value: null, error: undefined };
+              nextCells[key] = {
+                ...nextCells[key],
+                raw: '',
+                value: null,
+                error: undefined,
+                image: undefined,
+              };
             } else {
               delete nextCells[key];
             }
@@ -478,6 +540,16 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
   const currentNumFormat: NumberFormat = activeCell?.style?.numFormat ?? 'general';
   const currentAlign: HorizontalAlign = activeCell?.style?.align ?? 'auto';
   const populatedCellCount = Object.keys(activeSheet.cells).length;
+  const rowsWithImages = useMemo(() => {
+    const set = new Set<number>();
+    for (const [k, cell] of Object.entries(activeSheet.cells)) {
+      if (cell.image) {
+        const r = parseInt(k.split(',')[0], 10);
+        if (!Number.isNaN(r)) set.add(r);
+      }
+    }
+    return set;
+  }, [activeSheet.cells]);
 
   return (
     <div
@@ -496,7 +568,7 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
         if (file) handleOpenFile(file);
       }}
     >
-      {/* Hidden native file input */}
+      {/* Hidden native file inputs */}
       <input
         ref={fileInputRef}
         type="file"
@@ -505,6 +577,17 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) handleOpenFile(file);
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={imageInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/bmp,image/gif,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) handleInsertImageFile(file);
           e.target.value = '';
         }}
       />
@@ -531,8 +614,8 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
               <Download className="h-3.5 w-3.5 text-[#495462]" />
               Export
             </button>
-            {showExportMenu && (
-              <div className="absolute left-0 top-full z-30 mt-1 w-56 rounded-md border border-[#CFD6DE] bg-white py-1 shadow-lg">
+                {showExportMenu && (
+              <div className="absolute left-0 top-full z-30 mt-1 w-60 rounded-md border border-[#CFD6DE] bg-white py-1 shadow-lg">
                 {(
                   [
                     ['gnumeric', 'Gnumeric (.gnumeric)', 'Gzipped XML v10'],
@@ -557,6 +640,22 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
                     <span className="text-[11px] text-[#667280]">{desc}</span>
                   </button>
                 ))}
+                <div className="my-1 border-t border-[#E6EAEF]" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportAllCompatibleFormatsZip(workbook);
+                    setShowExportMenu(false);
+                    setNotice({
+                      kind: 'info',
+                      text: 'Exported all 6 compatible formats (.zip)',
+                    });
+                  }}
+                  className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs transition-colors hover:bg-[#EFF6FF]"
+                >
+                  <span className="font-semibold text-[#1D4ED8]">Export All Formats (.zip)</span>
+                  <span className="text-[11px] text-[#5C6672]">All 6 files</span>
+                </button>
               </div>
             )}
           </div>
@@ -685,6 +784,29 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
             <Columns3 className="h-3.5 w-3.5" />
             +Col
           </button>
+
+          <span className="mx-1 h-4 w-px bg-[#D3DAE2]" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => imageInputRef.current?.click()}
+            title="Insert Image in Selected Cell (PNG, JPG, BMP, GIF)"
+            className="inline-flex items-center gap-1 rounded border border-transparent px-2 py-1 text-xs font-medium text-[#374151] whitespace-nowrap shrink-0 transition-colors hover:border-[#CFD6DE] hover:bg-white"
+          >
+            <ImagePlus className="h-3.5 w-3.5 text-[#1D4ED8]" />
+            Image
+          </button>
+          {activeCell?.image && (
+            <button
+              type="button"
+              onClick={handleRemoveActiveImage}
+              title="Remove image from selected cell"
+              className="inline-flex items-center gap-1 rounded border border-[#FCA5A5] bg-[#FEF2F2] px-1.5 py-1 text-[11px] font-medium text-[#B91C1C] whitespace-nowrap shrink-0 hover:bg-[#FEE2E2]"
+            >
+              <X className="h-3 w-3" />
+              Remove Img
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3 text-xs text-[#5C6672]">
@@ -812,8 +934,9 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
           <tbody>
             {Array.from({ length: activeSheet.rows }, (_, rowIdx) => {
               const isRowSelected = rowIdx >= normSel.minRow && rowIdx <= normSel.maxRow;
+              const rowH = rowsWithImages.has(rowIdx) ? 56 : ROW_HEIGHT;
               return (
-                <tr key={rowIdx} style={{ height: ROW_HEIGHT }}>
+                <tr key={rowIdx} style={{ height: rowH }}>
                   <th
                     onClick={() =>
                       setSelection({
@@ -918,6 +1041,30 @@ export const SpreadsheetWorkspace: React.FC<SpreadsheetWorkspaceProps> = ({
                             }}
                             className="h-full w-full bg-white px-1.5 font-mono text-xs text-[#181C20] focus:outline-none"
                           />
+                        ) : cell?.image ? (
+                          <div
+                            title={`${cell.image.name}${cell.raw ? ` — ${cell.raw}` : ''}`}
+                            className="flex h-full w-full items-center gap-1.5 overflow-hidden px-1 py-0.5"
+                          >
+                            <img
+                              src={cell.image.dataUrl}
+                              alt={cell.image.name}
+                              className="max-h-full max-w-full shrink-0 object-contain"
+                            />
+                            {formatted && (
+                              <span
+                                className={`truncate ${
+                                  isNumeric || isError
+                                    ? 'font-mono tabular-nums text-[12px]'
+                                    : 'font-sans text-[12px]'
+                                } ${cell?.style?.bold ? 'font-semibold' : 'font-normal'} ${
+                                  cell?.style?.italic ? 'italic' : ''
+                                } ${isError ? 'text-[#DC2626] font-medium' : 'text-[#181C20]'}`}
+                              >
+                                {formatted}
+                              </span>
+                            )}
+                          </div>
                         ) : (
                           <div
                             title={cell?.raw || undefined}

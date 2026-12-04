@@ -7,23 +7,31 @@ import {
   downloadFltkProjectZip,
 } from './fltk/fltkProjectGenerator';
 import { SpreadsheetWorkspace } from './components/SpreadsheetWorkspace';
+import { Win32PreviewView } from './components/Win32PreviewView';
 import { FormatMatrixView } from './components/FormatMatrixView';
-import { FltkSourceView } from './components/FltkSourceView';
+import { FltkSourceView, SourceTarget } from './components/FltkSourceView';
 import { ArchitectureView } from './components/ArchitectureView';
 
-type ActiveTab = 'spreadsheet' | 'formats' | 'source' | 'architecture';
+type ActiveTab = 'spreadsheet' | 'win32-preview' | 'formats' | 'source' | 'architecture';
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string }> = [
   { id: 'spreadsheet', label: 'Spreadsheet' },
+  { id: 'win32-preview', label: 'Win32 Preview' },
   { id: 'formats', label: 'Formats' },
-  { id: 'source', label: 'C++ Source' },
+  { id: 'source', label: 'Native Source' },
   { id: 'architecture', label: 'Architecture' },
 ];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('spreadsheet');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('win32-preview');
+  const [sourceTarget, setSourceTarget] = useState<SourceTarget>('win32');
   const [workbook, setWorkbook] = useState<WorkbookData>(() => createBudgetSampleWorkbook());
   const [fltkConfig, setFltkConfig] = useState<FltkBuildConfig>(DEFAULT_FLTK_CONFIG);
+
+  const jumpToSource = (target?: SourceTarget) => {
+    if (target) setSourceTarget(target);
+    setActiveTab('source');
+  };
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-[#F8F9FA] text-[#181C20]">
@@ -38,7 +46,7 @@ export default function App() {
           Tally
         </button>
 
-        {/* Zone 2: 4 clean single-line text navigation links */}
+        {/* Zone 2: 5 clean single-line text navigation links */}
         <nav className="flex items-center gap-6 overflow-x-auto" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const isActive = activeTab === item.id;
@@ -76,19 +84,32 @@ export default function App() {
         {activeTab === 'spreadsheet' && (
           <SpreadsheetWorkspace workbook={workbook} onWorkbookChange={setWorkbook} />
         )}
+        {activeTab === 'win32-preview' && (
+          <Win32PreviewView
+            workbook={workbook}
+            onWorkbookChange={setWorkbook}
+            authorName={fltkConfig.authorName}
+            onInspectWin32Source={() => jumpToSource('win32')}
+          />
+        )}
         {activeTab === 'formats' && (
           <FormatMatrixView
             workbook={workbook}
-            onJumpToSource={() => setActiveTab('source')}
+            onJumpToSource={() => jumpToSource()}
           />
         )}
         {activeTab === 'source' && (
-          <FltkSourceView config={fltkConfig} onConfigChange={setFltkConfig} />
+          <FltkSourceView
+            config={fltkConfig}
+            onConfigChange={setFltkConfig}
+            target={sourceTarget}
+            onTargetChange={setSourceTarget}
+          />
         )}
         {activeTab === 'architecture' && (
           <ArchitectureView
             config={fltkConfig}
-            onJumpToSource={() => setActiveTab('source')}
+            onJumpToSource={jumpToSource}
           />
         )}
       </main>

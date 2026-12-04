@@ -13,6 +13,17 @@ export interface CellStyle {
 
 export type FormulaScalar = number | string | boolean | null;
 
+export interface CellImage {
+  /** Base64 data URL (e.g. data:image/png;base64,...) */
+  dataUrl: string;
+  /** MIME type such as image/png, image/jpeg, image/bmp, image/gif */
+  mime: string;
+  /** File extension without dot: png, jpg, bmp, gif, webp */
+  ext: string;
+  /** Original filename */
+  name: string;
+}
+
 export interface CellData {
   /** Raw user entry, e.g. "42", "Revenue", or "=SUM(B2:B6)" */
   raw: string;
@@ -21,6 +32,8 @@ export interface CellData {
   /** Optional error tag such as "#DIV/0!", "#REF!", "#CIRC!", "#NAME?", "#VALUE!" */
   error?: string;
   style?: CellStyle;
+  /** Optional embedded in-cell image (sparse — omitted on normal cells) */
+  image?: CellImage;
 }
 
 export interface SheetData {

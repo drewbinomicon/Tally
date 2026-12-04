@@ -295,19 +295,24 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
     case 'COUNTA': {
       return flattenAll(args).filter((v) => v !== null && v !== '').length;
     }
+    case 'COUNTBLANK': {
+      return flattenAll(args).filter((v) => v === null || v === '').length;
+    }
     case 'MEDIAN': {
       const nums = flattenNumeric(args).sort((a, b) => a - b);
       if (nums.length === 0) throw new FormulaError('#NUM!');
       const mid = Math.floor(nums.length / 2);
       return nums.length % 2 === 0 ? (nums[mid - 1] + nums[mid]) / 2 : nums[mid];
     }
+    case 'VAR':
+    case 'VAR.S':
     case 'STDEV':
     case 'STDEV.S': {
       const nums = flattenNumeric(args);
       if (nums.length < 2) throw new FormulaError('#DIV/0!');
       const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
       const variance = nums.reduce((acc, n) => acc + (n - mean) ** 2, 0) / (nums.length - 1);
-      return Math.sqrt(variance);
+      return fn.startsWith('VAR') ? variance : Math.sqrt(variance);
     }
     case 'PRODUCT': {
       const nums = flattenNumeric(args);
@@ -317,6 +322,19 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
       const cond = toBool(scalar(0));
       return cond ? scalar(1) : args.length >= 3 ? scalar(2) : false;
     }
+    case 'IFERROR': {
+      const v0 = scalar(0);
+      if (typeof v0 === 'string' && v0.startsWith('#')) return scalar(1);
+      return v0;
+    }
+    case 'ISBLANK': {
+      const v = scalar(0);
+      return v === null || v === '';
+    }
+    case 'ISNUMBER':
+      return typeof scalar(0) === 'number';
+    case 'ISTEXT':
+      return typeof scalar(0) === 'string';
     case 'AND': {
       const vals = flattenAll(args);
       return vals.every((v) => toBool(v));
@@ -330,6 +348,8 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
     }
     case 'ABS':
       return Math.abs(toNumber(scalar(0)));
+    case 'INT':
+      return Math.floor(toNumber(scalar(0)));
     case 'SQRT': {
       const n = toNumber(scalar(0));
       if (n < 0) throw new FormulaError('#NUM!');
@@ -343,6 +363,16 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
       const digits = args.length > 1 ? toNumber(scalar(1)) : 0;
       const factor = Math.pow(10, digits);
       return Math.round(n * factor) / factor;
+    }
+    case 'ROUNDUP': {
+      const n = toNumber(scalar(0));
+      const factor = Math.pow(10, args.length > 1 ? toNumber(scalar(1)) : 0);
+      return (n >= 0 ? Math.ceil(n * factor) : Math.floor(n * factor)) / factor;
+    }
+    case 'ROUNDDOWN': {
+      const n = toNumber(scalar(0));
+      const factor = Math.pow(10, args.length > 1 ? toNumber(scalar(1)) : 0);
+      return (n >= 0 ? Math.floor(n * factor) : Math.ceil(n * factor)) / factor;
     }
     case 'FLOOR':
       return Math.floor(toNumber(scalar(0)));
@@ -375,18 +405,52 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
       const crit = scalar(1);
       return vals.filter((v) => matchesCriteria(v, crit)).length;
     }
-    case 'SUMIF': {
+    case 'SUMIF':
+    case 'AVERAGEIF': {
       const rangeVals = flattenAll([args[0] ?? null]);
       const crit = scalar(1);
       const sumVals = args.length >= 3 ? flattenAll([args[2]]) : rangeVals;
       let total = 0;
+      let matched = 0;
       for (let i = 0; i < rangeVals.length; i++) {
         if (matchesCriteria(rangeVals[i], crit)) {
           const s = sumVals[i];
-          if (typeof s === 'number') total += s;
+          if (typeof s === 'number') {
+            total += s;
+            matched++;
+          }
         }
       }
+      if (fn === 'AVERAGEIF') {
+        if (matched === 0) throw new FormulaError('#DIV/0!');
+        return total / matched;
+      }
       return total;
+    }
+    case 'SUMIFS':
+    case 'COUNTIFS': {
+      const isSum = fn === 'SUMIFS';
+      const sumVals = isSum ? flattenAll([args[0] ?? null]) : [];
+      const startIdx = isSum ? 1 : 0;
+      const firstCritRange = flattenAll([args[startIdx] ?? null]);
+      let total = 0;
+      let matched = 0;
+      for (let i = 0; i < firstCritRange.length; i++) {
+        let allOk = true;
+        for (let p = startIdx; p + 1 < args.length; p += 2) {
+          const rng = flattenAll([args[p]]);
+          const crit = scalar(p + 1);
+          if (!matchesCriteria(rng[i] ?? null, crit)) {
+            allOk = false;
+            break;
+          }
+        }
+        if (allOk) {
+          matched++;
+          if (isSum && typeof sumVals[i] === 'number') total += sumVals[i] as number;
+        }
+      }
+      return isSum ? total : matched;
     }
     case 'CONCAT':
     case 'CONCATENATE':
@@ -409,6 +473,25 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
       const n = args.length > 1 ? toNumber(scalar(1)) : 1;
       return n <= 0 ? '' : s.slice(-n);
     }
+    case 'MID': {
+      const s = toStringVal(scalar(0));
+      const start = Math.max(1, Math.floor(toNumber(scalar(1)))) - 1;
+      const count = Math.max(0, Math.floor(toNumber(scalar(2))));
+      return s.slice(start, start + count);
+    }
+    case 'FIND': {
+      const needle = toStringVal(scalar(0));
+      const hay = toStringVal(scalar(1));
+      const pos = hay.indexOf(needle);
+      if (pos === -1) throw new FormulaError('#VALUE!');
+      return pos + 1;
+    }
+    case 'SUBSTITUTE': {
+      const text = toStringVal(scalar(0));
+      const oldS = toStringVal(scalar(1));
+      const newS = toStringVal(scalar(2));
+      return oldS ? text.split(oldS).join(newS) : text;
+    }
     case 'VLOOKUP': {
       const lookup = scalar(0);
       const table = args[1];
@@ -421,6 +504,75 @@ function callFunction(name: string, args: EvalArg[]): FormulaScalar {
         }
       }
       throw new FormulaError('#N/A');
+    }
+    case 'HLOOKUP': {
+      const lookup = scalar(0);
+      const table = args[1];
+      const rowIdx = Math.floor(toNumber(scalar(2)));
+      if (!Array.isArray(table) || rowIdx < 1 || rowIdx > table.length) throw new FormulaError('#REF!');
+      const header = table[0] ?? [];
+      for (let c = 0; c < header.length; c++) {
+        if (header[c] === lookup || toStringVal(header[c]).toLowerCase() === toStringVal(lookup).toLowerCase()) {
+          return table[rowIdx - 1]?.[c] ?? null;
+        }
+      }
+      throw new FormulaError('#N/A');
+    }
+    case 'INDEX': {
+      const table = args[0];
+      const rowIdx = Math.floor(toNumber(scalar(1)));
+      const colIdx = args.length >= 3 ? Math.floor(toNumber(scalar(2))) : 1;
+      if (!Array.isArray(table) || rowIdx < 1 || rowIdx > table.length) throw new FormulaError('#REF!');
+      const row = table[rowIdx - 1];
+      if (!row || colIdx < 1 || colIdx > row.length) throw new FormulaError('#REF!');
+      return row[colIdx - 1] ?? null;
+    }
+    case 'MATCH': {
+      const lookup = scalar(0);
+      const vals = flattenAll([args[1] ?? null]);
+      for (let i = 0; i < vals.length; i++) {
+        if (vals[i] === lookup || toStringVal(vals[i]).toLowerCase() === toStringVal(lookup).toLowerCase()) {
+          return i + 1;
+        }
+      }
+      throw new FormulaError('#N/A');
+    }
+    case 'CHOOSE': {
+      const idx = Math.floor(toNumber(scalar(0)));
+      if (idx < 1 || idx >= args.length) throw new FormulaError('#VALUE!');
+      return scalar(idx);
+    }
+    case 'DATE': {
+      const y = Math.floor(toNumber(scalar(0)));
+      const m = Math.floor(toNumber(scalar(1)));
+      const d = Math.floor(toNumber(scalar(2)));
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      return dt.toISOString().slice(0, 10);
+    }
+    case 'YEAR':
+    case 'MONTH':
+    case 'DAY':
+    case 'WEEKDAY': {
+      const raw = scalar(0);
+      const dt =
+        typeof raw === 'number'
+          ? new Date(Date.UTC(1899, 11, 30) + Math.floor(raw) * 86400000)
+          : new Date(String(raw));
+      if (Number.isNaN(dt.getTime())) throw new FormulaError('#VALUE!');
+      if (fn === 'YEAR') return dt.getUTCFullYear();
+      if (fn === 'MONTH') return dt.getUTCMonth() + 1;
+      if (fn === 'DAY') return dt.getUTCDate();
+      return dt.getUTCDay() + 1;
+    }
+    case 'DAYS': {
+      const toMs = (v: FormulaScalar) =>
+        typeof v === 'number'
+          ? Date.UTC(1899, 11, 30) + Math.floor(v) * 86400000
+          : Date.parse(String(v));
+      const d1 = toMs(scalar(0));
+      const d2 = toMs(scalar(1));
+      if (Number.isNaN(d1) || Number.isNaN(d2)) throw new FormulaError('#VALUE!');
+      return Math.round((d1 - d2) / 86400000);
     }
     case 'TODAY': {
       return new Date().toISOString().slice(0, 10);

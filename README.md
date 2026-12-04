@@ -55,6 +55,16 @@ cmake --build build -j1   # Pi Zero (use -j2 on Pi Zero 2 W)
 ./build/tally budget.gnumeric
 ```
 
+## Windows 95–11 Edition (`win32/`)
+
+A dedicated pure C99 Win32 port (inspired by **Crummium-98** and **Folio**) lives in the separate [`win32/`](win32/README.md) directory. It links directly against classic `gdi32`, `user32`, `comdlg32`, and `shell32` targeting PE subsystem `4.00` (Windows 95 through Windows 11, ~1.5–2.8 MB idle RAM), includes a toolbar **Export Format** button for all 6 compatible formats (`.gnumeric`, `.xlsx`, `.ods`, `.csv`, `.tsv`, `.xml`), and ships with a classic NSIS installer (`win32/installer/tally_setup.nsi`).
+
+```bash
+cd win32
+make            # builds build/tally.exe (PE subsystem 4.00, Win95–Win11)
+make installer  # builds build/tally-win32-setup.exe via makensis
+```
+
 ## License & Credits
 
 Copyright (C) 2026 Andrew D. Harris with the help of Gemini.
